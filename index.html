@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>WhatsApp P2P Pro - Group Edition</title>
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <style>
+        :root {
+            --bg-main: #0b141a;
+            --bg-panel: #1f2c34;
+            --bg-input: #2a3942;
+            --accent-neon: #00a884;
+            --bubble-me: #005c4b;
+            --bubble-peer: #202c33;
+            --text-main: #e9edef;
+            --text-muted: #8696a0;
+            --accent-danger: #ea003b;
+        }
+
+        * { 
+            box-sizing: border-box; 
+            margin: 0; 
+            padding: 0; 
+            font-family: 'Segoe UI', -apple-system, sans-serif; 
+        }
+
+        html, body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .app-wrapper {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: -webkit-fill-available;
+            position: relative;
+        }
+
+        /* HEADER UTAMA */
+        .chat-status-bar {
+            background: #202c33;
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            flex-shrink: 0;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+
+        .status-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .avatar-circle {
+            width: 40px;
+            height: 40px;
+            background: #00a884;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 16px;
+            color: #111b21;
+        }
+
+        .status-meta h4 { font-size: 15px; font-weight: 500; color: var(--text-main); }
+        .status-meta p { font-size: 11px; margin-top: 1px; }
+
+        /* MENU AKSI (CALL BUTTONS) */
+        .action-header-menu {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+        }
+
+        .icon-btn {
+            background: transparent;
+            border: none;
+            color: var(--accent-neon);
+            font-size: 20px;
+            cursor: pointer;
+            transition: transform 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .icon-btn:active { transform: scale(0.85); }
+        .icon-btn.settings-icon { color: var(--text-muted); }
+
+        /* PANEL CALL/VIDEO GRID (BARU) */
+        .group-call-overlay {
+            display: none;
+            background: #111b21;
+            padding: 12px;
+            flex-direction: column;
+            gap: 10px;
+            border-bottom: 2px solid var(--accent-neon);
+            max-height: 50vh;
+            overflow-y: auto;
+        }
+        .group-call-overlay.active { display: flex; }
+        
+        .video-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 8px;
+            width: 100%;
+        }
+        
+        .video-wrapper {
+            position: relative;
+            background: #1f2c34;
+            border-radius: 8px;
+            overflow: hidden;
+            aspect-ratio: 4/3;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .video-wrapper video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        
+        .video-label {
+            position: absolute;
+            bottom: 6px;
+            left: 6px;
+            background: rgba(0,0,0,0.6);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 11px;
+            color: white;
+        }
+
+        .call-controls {
+            display: flex;
+            justify-content: center;
+            gap: 14px;
+            margin-top: 4px;
+            background: #1f2c34;
+            padding: 8px;
+            border-radius: 20px;
+            align-self: center;
+        }
+        
+        .control-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: none;
+            background: #2a3942;
+            color: white;
+            cursor: pointer;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .control-btn.hangup { background: var(--accent-danger); }
+        .control-btn.active { background: var(--accent-neon); color: #111b21; }
+
+        /* AREA RUANG OBROLAN */
+        .chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            padding-bottom: 100px; 
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            background: #0b141a;
+            -webkit-overflow-scrolling: touch;
+            transition: padding-bottom 0.15s ease;
+        }
+
+        /* BALON CHAT (BUBBLES) */
+        .chat-bubble {
+            max-width: 80%;
+            padding: 8px 12px;
+            border-radius: 10px;
+            font-size: 14px;
+            line-height: 1.4;
+            word-wrap: break-word;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+            position: relative;
+            cursor: pointer;
+        }
+
+        .chat-bubble.me { background: var(--bubble-me); align-self: flex-end; border-top-right-radius: 0; }
+        .chat-bubble.peer { background: var(--bubble-peer); align-self: flex-start; border-top-left-radius: 0; }
+        
+        .bubble-sender { font-size: 11px; font-weight: bold; color: #30d6b0; margin-bottom: 4px; }
+        .bubble-time { font-size: 10px; color: var(--text-muted); align-self: flex-end; margin-top: 4px; }
+
+        /* FOOTER INPUTBAR */
+        .chat-inputbar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: #202c33;
+            padding: 12px 14px;
+            display: flex;
+            align-items: flex-end; 
+            gap: 12px;
+            box-shadow: 0 -4px 10px rgba(0,0,0,0.4);
+            z-index: 99;
+            padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        }
+
+        .attach-wrapper { 
+            font-size: 24px; 
+            color: var(--text-muted); 
+            cursor: pointer; 
+            position: relative;
+            display: inline-block;
+            width: 32px;
+            height: 36px;
+            line-height: 36px;
+            text-align: center;
+            user-select: none;
+        }
+        
+        .attach-wrapper input[type="file"] { 
+            position: absolute; 
+            top: 0; left: 0; width: 100%; height: 100%;
+            opacity: 0; cursor: pointer; z-index: 10;
+        }
+
+        .chat-field {
+            flex: 1;
+            background: var(--bg-input);
+            border: none;
+            color: #ffffff !important;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+            resize: none; 
+            height: 38px; 
+            max-height: 120px; 
+            line-height: 1.4;
+            overflow-y: auto; 
+        }
+
+        .btn-send { 
+            background: transparent; 
+            border: none; 
+            color: var(--accent-neon); 
+            font-size: 20px; 
+            cursor: pointer; 
+            padding: 0 4px; 
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* MODAL SETELAN */
+        .settings-overlay {
+            position: fixed;
+            inset: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); z-index: 1000;
+            display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+        }
+        .settings-overlay.active { opacity: 1; pointer-events: auto; }
+        .settings-card { background: var(--bg-panel); width: 90%; max-width: 340px; border-radius: 14px; border: 1px solid #3b4a54; overflow: hidden; }
+        .settings-header { background: #111b21; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #232d36; }
+        .settings-header h3 { font-size: 16px; font-weight: 600; color: white; }
+        .settings-body { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .form-group label { font-size: 12px; color: var(--accent-neon); font-weight: bold; text-transform: uppercase; }
+        .dash-input-modal { background: #111b21 !important; color: #ffffff !important; border: 1px solid #3b4a54; padding: 10px 12px; border-radius: 6px; font-size: 14px; outline: none; width: 100%; }
+        .id-badge-container { background: #111b21; padding: 10px; border-radius: 6px; border: 1px solid #232d36; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+        .btn-action-block { width: 100%; padding: 10px; border-radius: 6px; font-weight: bold; font-size: 13.5px; cursor: pointer; border: none; margin-top: 6px; }
+        .btn-save-settings { background: var(--accent-neon); color: #111b21; }
+        .btn-clear-danger { background: transparent; color: var(--accent-danger); border: 1px solid var(--accent-danger); }
+        
+        /* MEDIA LIVE PREVIEW PRESETS */
+        .media-box { background: rgba(0,0,0,0.2); border-radius: 8px; padding: 6px; margin-top: 4px; border: 1px solid rgba(255,255,255,0.06); width: 100%; min-width: 220px; }
+        .preview-img { width: 100%; max-height: 240px; object-fit: contain; background: #111b21; border-radius: 6px; margin-bottom: 6px; display: block; }
+        .preview-video { width: 100%; max-height: 200px; background: #000; border-radius: 6px; margin-bottom: 6px; display: block; }
+        .preview-audio { width: 100%; margin-bottom: 6px; display: block; height: 36px; }
+        .media-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 2px; }
+        .media-title { font-size: 12px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; color: white; flex: 1; }
+        .media-size { font-size: 10px; color: var(--text-muted); }
+        .btn-download { display: block; background: #2a3942; color: var(--accent-neon); border: 1px solid #3d4c56; padding: 6px; border-radius: 4px; font-size: 11px; font-weight: bold; text-decoration: none; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <div class="app-wrapper">
+        <div class="chat-status-bar">
+            <div class="status-left">
+                <div class="avatar-circle" id="group-avatar-icon">👥</div>
+                <div class="status-meta">
+                    <h4 id="group-name-title">Belum Masuk Grup</h4>
+                    <p id="group-members-count" style="color: var(--text-muted);">0 Anggota Aktif</p>
+                </div>
+            </div>
+            
+            <div class="action-header-menu">
+                <button class="icon-btn" onclick="initiateGroupCall(false)">📞</button>
+                <button class="icon-btn" onclick="initiateGroupCall(true)">🎥</button>
+                <button class="icon-btn settings-icon" onclick="toggleSettingsModal(true)">⚙️</button>
+            </div>
+        </div>
+
+        <div class="group-call-overlay" id="group-call-zone">
+            <div class="video-grid" id="call-video-grid"></div>
+            <div class="call-controls">
+                <button class="control-btn" id="btn-toggle-mic" onclick="toggleLocalMute('audio')">🎙️</button>
+                <button class="control-btn" id="btn-toggle-cam" onclick="toggleLocalMute('video')">📷</button>
+                <button class="control-btn hangup" onclick="endCurrentCall()">❌</button>
+            </div>
+        </div>
+
+        <div class="chat-container" id="main-conversation-box"></div>
+
+        <div class="chat-inputbar">
+            <div class="attach-wrapper">
+                📎
+                <input type="file" id="media-uploader" onchange="processFileDelivery(this)">
+            </div>
+            <textarea id="message-draft-in" class="chat-field" placeholder="Ketik pesan grup di sini..." rows="1" oninput="autoExpandChatField(this)"></textarea>
+            <button class="btn-send" onclick="executeGroupTextDelivery()">➤</button>
+        </div>
+    </div>
+
+    <div class="settings-overlay" id="settings-modal-screen">
+        <div class="settings-card">
+            <div class="settings-header">
+                <h3>Setelan Profil & Ruang Grup</h3>
+                <button class="icon-btn" style="color: var(--text-muted); font-size: 24px;" onclick="toggleSettingsModal(false)">×</button>
+            </div>
+            <div class="settings-body">
+                <div class="form-group">
+                    <label>Nama Anda di Grup</label>
+                    <input type="text" id="username-in" class="dash-input-modal" value="" placeholder="Masukkan nama Anda...">
+                </div>
+                <div class="form-group">
+                    <label>ID Peer Unik Anda</label>
+                    <div class="id-badge-container">
+                        <span id="my-peer-id-label" style="color: var(--accent-neon); font-weight: bold; font-size: 14px;">Menciptakan...</span>
+                        <button class="icon-btn" style="font-size: 14px;" onclick="navigator.clipboard.writeText(generatedMyId); alert('ID Anda berhasil disalin!');">📋</button>
+                    </div>
+                </div>
+                <div class="form-group" style="margin-top: 4px;">
+                    <label>Nama Ruang Grup (Room Name)</label>
+                    <input type="text" id="group-room-in" class="dash-input-modal" placeholder="Contoh: Kopi-Hitam">
+                </div>
+                <div class="form-group">
+                    <label>ID Teman yang Sudah di Dalam (Jika Gabung)</label>
+                    <input type="text" id="target-peer-id-in" class="dash-input-modal" placeholder="Kosongkan jika Anda pembuat pertama...">
+                </div>
+                
+                <button class="btn-action-block btn-save-settings" onclick="connectToGroupMesh()">Aktifkan & Gabung Grup</button>
+                <hr style="border: none; border-top: 1px solid #3b4a54; margin: 6px 0;">
+                <button class="btn-action-block btn-clear-danger" onclick="clearAllConversations()">Bersihkan Seluruh Chat</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let peerInstance = null;
+        let connectedPeersMap = new Map(); 
+        let generatedMyId = "";
+        let localUserCore = { name: "Pengguna", room: "" };
+
+        // VARIABEL BARU UNTUK MANAGEMEN PANGGILAN AUDIO/VIDEO
+        let localMediaStream = null;
+        let activeMediaCalls = [];
+        let isMutedAudio = false;
+        let isMutedVideo = false;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            generatedMyId = 'WA-' + Math.floor(100000 + Math.random() * 900000);
+            document.getElementById('my-peer-id-label').innerText = generatedMyId;
+            
+            peerInstance = new Peer(generatedMyId);
+            
+            peerInstance.on('connection', incomingConn => {
+                bindGroupSessionEvents(incomingConn);
+            });
+
+            // BARU: Menangani panggilan masuk (suara/video) dari anggota grup lain
+            peerInstance.on('call', incomingCall => {
+                if (confirm("Ada panggilan masuk dari anggota grup. Ingin bergabung?")) {
+                    // Minta izin kamera/mikrofon sesuai jenis stream panggilan yang masuk
+                    const constraints = { audio: true, video: incomingCall.options.metadata?.isVideo || false };
+                    navigator.mediaDevices.getUserMedia(constraints).then(stream => {
+                        localMediaStream = stream;
+                        incomingCall.answer(stream);
+                        setupCallUI(constraints.video);
+                        
+                        // Render video lokal kita sendiri
+                        appendVideoTrack(generatedMyId, localUserCore.name, stream, true);
+                        
+                        incomingCall.on('stream', remoteStream => {
+                            const senderName = connectedPeersMap.get(incomingCall.peer)?.name || "Teman";
+                            appendVideoTrack(incomingCall.peer, senderName, remoteStream, false);
+                        });
+                        activeMediaCalls.push(incomingCall);
+                    }).catch(err => alert("Gagal mengakses media: " + err));
+                }
+            });
+
+            peerInstance.on('error', fatalErr => {
+                console.error(fatalErr);
+            });
+
+            const textDraftArea = document.getElementById('message-draft-in');
+            textDraftArea.addEventListener('keydown', function(event) {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault(); 
+                    executeGroupTextDelivery();
+                }
+            });
+        });
+
+        function autoExpandChatField(element) {
+            element.style.height = '38px'; 
+            const currentScrollHeight = element.scrollHeight;
+            element.style.height = (currentScrollHeight) + 'px';
+            
+            const chatContainer = document.getElementById('main-conversation-box');
+            const calculatedPadding = Math.min(currentScrollHeight + 60, 180);
+            chatContainer.style.paddingBottom = calculatedPadding + 'px';
+        }
+
+        // BARU: FUNGSI MEMULAI PANGGILAN GRUP (VOICE ATAU VIDEO)
+        function initiateGroupCall(withVideo) {
+            if (connectedPeersMap.size === 0) {
+                alert("Tidak ada anggota aktif di grup untuk dihubungi!");
+                return;
+            }
+
+            navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo })
+                .then(stream => {
+                    localMediaStream = stream;
+                    setupCallUI(withVideo);
+                    
+                    // Render wajah kita sendiri di grid
+                    appendVideoTrack(generatedMyId, localUserCore.name + " (Anda)", stream, true);
+
+                    // Hubungi seluruh anggota aktif yang terdata di Map Mesh Network
+                    connectedPeersMap.forEach((peerData, peerId) => {
+                        const outCall = peerInstance.call(peerId, stream, {
+                            metadata: { isVideo: withVideo }
+                        });
+
+                        outCall.on('stream', remoteStream => {
+                            appendVideoTrack(peerId, peerData.name, remoteStream, false);
+                        });
+                        activeMediaCalls.push(outCall);
+                    });
+                })
+                .catch(err => alert("Izin akses kamera/mikrofon ditolak: " + err));
+        }
+
+        // BARU: Render elemen video ke dalam grid UI
+        function appendVideoTrack(peerId, labelName, stream, isLocal) {
+            // Jika element video untuk peer ini sudah ada, update stream-nya saja
+            let container = document.getElementById(`vid-wrap-${peerId}`);
+            if (container) {
+                const vid = container.querySelector('video');
+                vid.srcObject = stream;
+                return;
+            }
+
+            container = document.createElement('div');
+            container.className = 'video-wrapper';
+            container.id = `vid-wrap-${peerId}`;
+
+            const videoElement = document.createElement('video');
+            videoElement.srcObject = stream;
+            videoElement.autoplay = true;
+            videoElement.playsInline = true;
+            if (isLocal) videoElement.muted = true; // Mute video sendiri agar tidak feedback/gema
+
+            const nameBadge = document.createElement('div');
+            nameBadge.className = 'video-label';
+            nameBadge.innerText = labelName;
+
+            container.appendChild(videoElement);
+            container.appendChild(nameBadge);
+            document.getElementById('call-video-grid').appendChild(container);
+        }
+
+        // BARU: Setup interface tombol kontrol panggilan
+        function setupCallUI(hasVideo) {
+            document.getElementById('group-call-zone').classList.add('active');
+            
+            const camBtn = document.getElementById('btn-toggle-cam');
+            if(!hasVideo) {
+                camBtn.style.display = 'none'; // Sembunyikan tombol kamera jika hanya voice call
+            } else {
+                camBtn.style.display = 'flex';
+                camBtn.classList.add('active');
+            }
+            document.getElementById('btn-toggle-mic').classList.add('active');
+            isMutedAudio = false;
+            isMutedVideo = false;
+        }
+
+        // BARU: Fitur Mute Audio / Matikan Kamera saat Call Berlangsung
+        function toggleLocalMute(type) {
+            if (!localMediaStream) return;
+            
+            if (type === 'audio') {
+                isMutedAudio = !isMutedAudio;
+                localMediaStream.getAudioTracks().forEach(track => track.enabled = !isMutedAudio);
+                document.getElementById('btn-toggle-mic').classList.toggle('active', !isMutedAudio);
+            } else if (type === 'video') {
+                isMutedVideo = !isMutedVideo;
+                localMediaStream.getVideoTracks().forEach(track => track.enabled = !isMutedVideo);
+                document.getElementById('btn-toggle-cam').classList.toggle('active', !isMutedVideo);
+            }
+        }
+
+        // BARU: Putus dan Akhiri Panggilan
+        function endCurrentCall() {
+            activeMediaCalls.forEach(call => call.close());
+            activeMediaCalls = [];
+            
+            if (localMediaStream) {
+                localMediaStream.getTracks().forEach(track => track.stop());
+                localMediaStream = null;
+            }
+            
+            document.getElementById('call-video-grid').innerHTML = '';
+            document.getElementById('group-call-zone').classList.remove('active');
+        }
+
+        function toggleSettingsModal(isOpen) {
+            const modal = document.getElementById('settings-modal-screen');
+            if(isOpen) modal.classList.add('active');
+            else modal.classList.remove('active');
+        }
+
+        function connectToGroupMesh() {
+            localUserCore.name = document.getElementById('username-in').value.trim() || "Pengguna";
+            localUserCore.room = document.getElementById('group-room-in').value.trim() || "Grup P2P";
+            const targetPeerId = document.getElementById('target-peer-id-in').value.trim();
+
+            document.getElementById('group-name-title').innerText = localUserCore.room;
+            toggleSettingsModal(false);
+
+            if(targetPeerId) {
+                const outConn = peerInstance.connect(targetPeerId);
+                bindGroupSessionEvents(outConn);
+            } else {
+                updateGroupMembersCountDisplay();
+            }
+        }
+
+        function bindGroupSessionEvents(session) {
+            session.on('open', () => {
+                session.send({
+                    type: 'GROUP_HANDSHAKE',
+                    name: localUserCore.name,
+                    room: localUserCore.room,
+                    knownPeers: Array.from(connectedPeersMap.keys())
+                });
+            });
+
+            session.on('data', payload => {
+                if(payload.type === 'GROUP_HANDSHAKE') {
+                    connectedPeersMap.set(session.peer, { connection: session, name: payload.name });
+                    updateGroupMembersCountDisplay();
+
+                    if(payload.knownPeers && payload.knownPeers.length > 0) {
+                        payload.knownPeers.forEach(idPeer => {
+                            if(idPeer !== generatedMyId && !connectedPeersMap.has(idPeer)) {
+                                const sideConn = peerInstance.connect(idPeer);
+                                bindGroupSessionEvents(sideConn);
+                            }
+                        });
+                    }
+                }
+                
+                if(payload.type === 'GROUP_TEXT') {
+                    renderBubbleMessage(payload.sender, payload.text, 'peer');
+                }
+                if(payload.type === 'GROUP_FILE') {
+                    renderBubbleFile(payload.sender, payload, 'peer');
+                }
+            });
+
+            session.on('close', () => {
+                connectedPeersMap.delete(session.peer);
+                updateGroupMembersCountDisplay();
+                // Hapus video feed jika peer tersebut terputus dari panggilan
+                const remoteFeed = document.getElementById(`vid-wrap-${session.peer}`);
+                if(remoteFeed) remoteFeed.remove();
+            });
+        }
+
+        function executeGroupTextDelivery() {
+            const inputField = document.getElementById('message-draft-in');
+            const coreText = inputField.value.trim();
+            if(!coreText) return;
+
+            const messagePayload = {
+                type: 'GROUP_TEXT',
+                sender: localUserCore.name,
+                text: coreText
+            };
+
+            connectedPeersMap.forEach(peer => {
+                if(peer.connection.open) peer.connection.send(messagePayload);
+            });
+
+            renderBubbleMessage('Anda', coreText, 'me');
+            
+            inputField.value = '';
+            autoExpandChatField(inputField);
+        }
+
+        function processFileDelivery(inputSource) {
+            const targets = inputSource.files[0];
+            if(!targets) return;
+
+            const fileReaderObj = new FileReader();
+            fileReaderObj.onload = function(ev) {
+                const mediaPayload = {
+                    type: 'GROUP_FILE',
+                    sender: localUserCore.name,
+                    fileName: targets.name,
+                    fileType: targets.type,
+                    fileSize: targets.size,
+                    fileBuffer: ev.target.result
+                };
+                
+                connectedPeersMap.forEach(peer => {
+                    if(peer.connection.open) peer.connection.send(mediaPayload);
+                });
+
+                renderBubbleFile('Anda', mediaPayload, 'me');
+                inputSource.value = '';
+            };
+            fileReaderObj.readAsArrayBuffer(targets);
+        }
+
+        function renderBubbleMessage(senderName, rawText, layoutSide) {
+            const chatBox = document.getElementById('main-conversation-box');
+            const el = document.createElement('div');
+            el.className = `chat-bubble ${layoutSide}`;
+            
+            el.onclick = function() {
+                if(confirm("Hapus pesan ini dari layar Anda?")) el.remove();
+            };
+
+            const formattedText = rawText.replace(/\n/g, '<br>');
+
+            const timeStamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            el.innerHTML = `<span class="bubble-sender">${senderName}</span><div>${formattedText}</div><span class="bubble-time">${timeStamp}</span>`;
+            chatBox.appendChild(el);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function renderBubbleFile(senderName, filePack, layoutSide) {
+            const chatBox = document.getElementById('main-conversation-box');
+            const el = document.createElement('div');
+            el.className = `chat-bubble ${layoutSide}`;
+            
+            el.onclick = function() {
+                if(confirm("Hapus file media ini dari layar Anda?")) el.remove();
+            };
+            
+            const nativeBlob = new Blob([filePack.fileBuffer], { type: filePack.fileType });
+            const dynamicUrl = URL.createObjectURL(nativeBlob);
+            const sizeFormatted = (filePack.fileSize / (1024 * 1024)).toFixed(2);
+            const timeStamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+            let iconVisual = '📄';
+            let mediaPreviewTag = '';
+            
+            if (filePack.fileType.startsWith('image/')) {
+                iconVisual = '🖼️';
+                mediaPreviewTag = `<img src="${dynamicUrl}" class="preview-img" onclick="event.stopPropagation(); window.open(this.src);">`;
+            } else if (filePack.fileType.startsWith('video/')) {
+                iconVisual = '🎥';
+                mediaPreviewTag = `<video src="${dynamicUrl}" class="preview-video" controls onclick="event.stopPropagation();"></video>`;
+            } else if (filePack.fileType.startsWith('audio/')) {
+                iconVisual = '🎵';
+                mediaPreviewTag = `<audio src="${dynamicUrl}" class="preview-audio" controls onclick="event.stopPropagation();"></audio>`;
+            }
+
+            el.innerHTML = `
+                <span class="bubble-sender">${senderName}</span>
+                <div class="media-box">
+                    ${mediaPreviewTag}
+                    <div class="media-row">
+                        <div class="media-title" style="font-weight:bold;">${iconVisual} ${filePack.fileName}</div>
+                        <div class="media-size">${sizeFormatted} MB</div>
+                    </div>
+                    <a href="${dynamicUrl}" download="${filePack.fileName}" class="btn-download" onclick="event.stopPropagation();">UNDUH MEDIA</a>
+                </div>
+                <span class="bubble-time">${timeStamp}</span>
+            `;
+            chatBox.appendChild(el);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function updateGroupMembersCountDisplay() {
+            const totalCount = connectedPeersMap.size + 1;
+            document.getElementById('group-members-count').innerText = `${totalCount} Anggota Aktif`;
+        }
+
+        function clearAllConversations() {
+            if (confirm("Apakah Anda yakin ingin menghapus seluruh isi percakapan grup?")) {
+                document.getElementById('main-conversation-box').innerHTML = '';
+                toggleSettingsModal(false);
+            }
+        }
+    </script>
+</body>
+</html>
